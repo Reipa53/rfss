@@ -1,0 +1,104 @@
+services:
+  plex:
+    image: lscr.io/linuxserver/plex:latest
+    container_name: plex
+    network_mode: host
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - VERSION=docker
+    volumes:
+      - /opt/stacks/config/plex:/config
+      - /media/tv:/data/tvshows
+      - /media/movies:/data/movies
+    restart: unless-stopped
+
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    environment:
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      - /opt/stacks/config/jellyfin:/config
+      - /media/tv:/data/tvshows
+      - /media/movies:/data/movies
+    ports:
+      - 8096:8096
+    restart: unless-stopped
+
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    environment:
+      - SIGNUPS_ALLOWED=true
+    volumes:
+      - /opt/stacks/config/vaultwarden:/data
+    ports:
+      - 8080:80
+
+  filebrowser:
+    image: filebrowser/filebrowser:latest
+    container_name: filebrowser
+    restart: unless-stopped
+    ports:
+      - 8081:80  # Shifted to 8081 to avoid conflict with Vaultwarden
+    volumes:
+      - /media:/srv
+      - /opt/stacks/config/filebrowser/filebrowser.db:/database.db
+      - /opt/stacks/config/filebrowser/settings.json:/config/settings.json
+
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    hostname: hp-mini-server
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+      - TS_AUTHKEY=${TS_AUTHKEY:-}
+    volumes:
+      - /opt/stacks/config/tailscale:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    restart: unless-stopped
+
+  # Immich Stack (Core, Redis, and Database)
+  immich-server:
+    container_name: immich_server
+    image: ghcr.io/immich-app/immich-server:release
+    volumes:
+      - /media/photos:/usr/src/app/upload
+      - /etc/localtime:/etc/localtime:ro
+    env_file: .env
+    ports:
+      - 2283:3001
+    depends_on:
+      - redis
+      - database
+    restart: unless-stopped
+
+  immich-machine-learning:
+    container_name: immich_machine_learning
+    image: ghcr.io/immich-app/immich-machine-learning:release
+    volumes:
+      - /opt/stacks/config/immich/model-cache:/cache
+    restart: unless-stopped
+
+  redis:
+    container_name: immich_redis
+    image: registry.k8s.io/redis:6.2.7-alpine
+    restart: unless-stopped
+
+  database:
+    container_name: immich_postgres
+    image: tensorchord/pgvecto-rs:pg14-v0.2.0
+    environment:
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_USER=postgres
+      - POSTGRES_DB=immich
+    volumes:
+      - /opt/stacks/config/immich/postgres:/var/lib/postgresql/data
+    restart: unless-stopped

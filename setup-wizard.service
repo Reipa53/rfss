@@ -1,0 +1,13 @@
+[Unit]
+Description=Privacy-Box Web Wizard
+After=network-online.target avahi-daemon.service
+Wants=network-online.target
+
+[Service]
+ExecStartPre=/usr/sbin/ufw allow 5454/tcp
+ExecStart=/usr/bin/ttyd -p 5454 /opt/setup/setup-wizard.sh
+Restart=on-failure
+User=root
+
+[Install]
+WantedBy=multi-user.target
